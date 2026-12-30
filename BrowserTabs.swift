@@ -8,10 +8,22 @@ struct BrowserTab: Equatable {
     let title: String
     let active: Bool
 
-    var label: String {
+    // Measure with the native menu font. Character counts give very different
+    // widths for narrow letters, emoji and non-Latin titles.
+    @MainActor
+    func label(font: NSFont, width: CGFloat = 264) -> String {
         let line = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        if line.isEmpty { return "Untitled tab" }
-        return line.count <= 64 ? line : String(line.prefix(63)) + "…"
+        guard !line.isEmpty else { return "Untitled tab" }
+        func fits(_ text: String) -> Bool {
+            (text as NSString).size(withAttributes: [.font: font]).width <= width
+        }
+        if fits(line) { return line }
+        var lo = 0, hi = line.count
+        while hi - lo > 1 {
+            let middle = (lo + hi) / 2
+            if fits(String(line.prefix(middle)) + "…") { lo = middle } else { hi = middle }
+        }
+        return String(line.prefix(lo)).trimmingCharacters(in: .whitespaces) + "…"
     }
 }
 

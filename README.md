@@ -31,7 +31,7 @@ Click the folder and the other icons slide into the same row. Click one to switc
   <img src="docs/expanded.png" width="783" alt="The same five favorites with seven more apps to the right of the folder. Music is magnified on hover.">
 </p>
 
-- **Jump straight to a browser tab.** Right-click Chrome or Brave to see your open tabs grouped by window. Select a title to switch to it, even if the browser is in the blue folder.
+- **Jump straight to a browser tab.** Right-click Chrome or Brave and pick a tab by title. This works in the main row and inside the blue folder.
 - **Make a favorite in one drag.** Drag an app left of the folder and drop it at the line. Drag it back onto the folder to unpin it. The app keeps running.
 - **Find an icon by feel.** Hover to magnify nearby icons and see the app name. Keep the Dock at the bottom or move it to either side.
 - **Keep your desktop private.** QuietShelf runs locally without accounts, tracking or screen recording. Only the optional tab menu asks for browser access.
@@ -58,7 +58,7 @@ QuietShelf saves your Dock settings, requests launch at login, moves Apple’s D
 
 ## Switch browser tabs
 
-Right-click or Control-click **Google Chrome** or **Brave** in the main row or the expanded folder. A checkmark marks the selected tab in each window. Click a title to bring that tab forward. A regular click on the browser icon still opens the app.
+Right-click or Control-click **Google Chrome** or **Brave** in the main row or the expanded folder. The current tab appears first with a checkmark. Up to eight titles appear directly. Hover over **More Tabs** for the rest or **Options** to manage favorites. Click a title to bring that tab forward. A regular click on the browser icon still opens the app.
 
 On first use, macOS may ask if QuietShelf can control that browser. [Automation access](https://support.apple.com/guide/mac-help/allow-apps-to-automate-and-control-other-apps-mchl108e1718/mac) is optional and applies to the browser as a whole. QuietShelf asks the browser for regular windows only, uses titles and IDs for the menu, and switches to the tab you select. It skips private windows, never requests page contents or URLs and doesn’t save your tab list. If you decline, the other Dock controls still work.
 

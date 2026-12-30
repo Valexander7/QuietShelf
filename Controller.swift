@@ -157,8 +157,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return menu
         })
         view.side = side
-        view.onBrowserMenu = { [weak self] app, button, event in
-            self?.showTabs(app, from: button, event: event) ?? false
+        view.onBrowserMenu = { [weak self] app, button, _ in
+            self?.showTabs(app, from: button) ?? false
         }
         view.onDrop = { [weak self] app, target in
             guard let self else { return }
@@ -379,12 +379,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 extension Controller {
     // Only a right-click (or Control-click) on a running browser reaches here.
     // Keep the anchor visible while the browser replies or macOS asks for consent.
-    private func showTabs(_ app: ShelfItem, from button: ActionButton, event: NSEvent) -> Bool {
+    private func showTabs(_ app: ShelfItem, from button: ActionButton) -> Bool {
         guard BrowserTabs.supported(app.id), let session = tabSession(app.id) else { return false }
         guard !waitingForTabs else { return true }
         waitingForTabs = true
         beginMenu()
-        let point = button.convert(event.locationInWindow, from: nil)
         Task { @MainActor [weak self, weak button] in
             let result = await Task.detached(priority: .userInitiated) {
                 Result { try session.read() }
@@ -392,53 +391,86 @@ extension Controller {
             guard let self else { return }
             self.waitingForTabs = false
             defer { self.endMenu() }
-            guard let button, button.window != nil, let menu = button.context?() else { return }
-            self.addTabs(result, to: menu, session: session, name: app.name)
-            self.presentTabs(menu, point, button)
+            guard let button, let panel = button.window, let controls = button.context?() else { return }
+            let menu = self.tabMenu(result, controls: controls, session: session, name: app.name)
+            let icon = panel.convertToScreen(button.convert(button.bounds, to: nil))
+            let frame = Self.menuFrame(size: menu.size, icon: icon, shelf: panel.frame, side: self.side,
+                                       screen: panel.screen?.visibleFrame ?? panel.frame)
+            let x = button.userInterfaceLayoutDirection == .rightToLeft ? frame.maxX : frame.minX
+            let top = panel.convertPoint(fromScreen: NSPoint(x: x, y: frame.maxY))
+            self.presentTabs(menu, button.convert(top, from: nil), button)
         }
         return true
     }
 
-    private func addTabs(_ result: Result<[TabWindow], Error>, to menu: NSMenu,
-                         session: TabSession, name: String) {
-        var index = 0
-        func append(_ item: NSMenuItem) {
-            menu.insertItem(item, at: index)
-            index += 1
+    /// NSMenu takes a top corner. Keep the menu clear of the magnified icon.
+    static func menuFrame(size: NSSize, icon: NSRect, shelf: NSRect,
+                          side: ShelfSide, screen: NSRect) -> NSRect {
+        let gap: CGFloat = 8
+        var x = icon.midX - size.width / 2
+        var y = icon.midY - size.height / 2
+        switch side {
+        case .bottom: y = shelf.maxY + gap
+        case .left: x = shelf.maxX + gap
+        case .right: x = shelf.minX - gap - size.width
         }
+        let safe = screen.insetBy(dx: gap, dy: gap)
+        x = max(safe.minX, min(x, safe.maxX - size.width))
+        y = max(safe.minY, min(y, safe.maxY - size.height))
+        return NSRect(x: round(x), y: round(y), width: size.width, height: size.height)
+    }
+
+    private func tabMenu(_ result: Result<[TabWindow], Error>, controls: NSMenu,
+                         session: TabSession, name: String) -> NSMenu {
+        let menu = NSMenu()
+        menu.delegate = self
         func note(_ text: String) {
             let row = NSMenuItem(title: text, action: nil, keyEquivalent: "")
             row.isEnabled = false
-            append(row)
+            menu.addItem(row)
         }
         switch result {
         case .success(let windows):
-            if windows.isEmpty { note("No regular tabs open") }
-            for (number, window) in windows.enumerated() {
-                let count = window.tabs.count
-                let label = count == 1 ? "1 tab" : "\(count) tabs"
-                let heading = windows.count == 1 ? "Open Tabs (\(count))" : "Window \(number + 1) · \(label)"
-                append(.sectionHeader(title: heading))
-                for tab in window.tabs {
-                    let id = tab.id
-                    let choice = Choice(tab.label) { [weak self] in
-                        self?.switchTab(id, in: session, name: name)
-                    }
-                    choice.toolTip = tab.title
-                    choice.state = tab.active ? .on : .off
-                    append(choice)
+            // Chrome reports windows front to back. All windows have a selected
+            // tab, but only the front window's selection gets a checkmark.
+            var tabs = windows.flatMap(\.tabs)
+            let current = windows.first?.tabs.first(where: \.active)?.id
+            if let current, let index = tabs.firstIndex(where: { $0.id == current }), index != 0 {
+                let selected = tabs.remove(at: index)
+                tabs.insert(selected, at: 0)
+            }
+            if tabs.isEmpty { note("No regular tabs open") }
+            let more = NSMenu()
+            for (index, tab) in tabs.enumerated() {
+                let id = tab.id
+                let choice = Choice(tab.label(font: menu.font ?? NSFont.menuFont(ofSize: 0))) { [weak self] in
+                    self?.switchTab(id, in: session, name: name)
                 }
+                choice.toolTip = tab.title
+                choice.state = id == current ? .on : .off
+                (index < 8 ? menu : more).addItem(choice)
+            }
+            if !more.items.isEmpty { submenu("More Tabs", more, to: menu) }
+            if !tabs.isEmpty {
+                menu.addItem(.separator())
+                submenu("Options", controls, to: menu)
+                return menu
             }
         case .failure(TabIssue.permission):
             note("Tab access is off")
-            append(Choice("How to allow tabs…") { [weak self] in
+            menu.addItem(Choice("How to allow tabs…") { [weak self] in
                 self?.tabNotice("Allow access to \(name)",
                     "Go to System Settings → Privacy & Security → Automation. Under QuietShelf, allow \(name), then right-click its icon again.")
             })
         case .failure:
             note("Couldn’t load tabs. Right-click to retry.")
         }
-        append(.separator())
+        menu.addItem(.separator())
+        for item in controls.items {
+            controls.removeItem(item)
+            menu.addItem(item)
+        }
+        return menu
     }
 
     private func switchTab(_ id: String, in session: TabSession, name: String) {
