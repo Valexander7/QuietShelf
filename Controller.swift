@@ -74,8 +74,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--welcome") {
             DispatchQueue.main.async { [weak self] in self?.showWelcome() }
         }
-        if CommandLine.arguments.contains("--replace-dock"), !edges.isEmpty {
-            if !mode.enable() { NSLog("Apple Dock change was not applied") }
+        if !edges.isEmpty {
+            let arguments = CommandLine.arguments
+            let applied = arguments.contains("--replace-dock")
+                ? mode.enable()
+                : mode.prepareBounce(installing: arguments.contains("--quiet-dock"))
+            if !applied { showDockError() }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(rebuild),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -88,7 +92,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // A menu bar utility has no main window. Point out its menu once after
-    // installation, without an extra confirmation or a change to the Dock.
+    // installation, without an extra confirmation.
     static func welcomeContent() -> NSViewController {
         let title = NSTextField(labelWithString: "QuietShelf is ready")
         title.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -379,7 +383,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return }
                 if !self.mode.enable() { self.showDockError() }
             })
-            menu.addItem(Choice("Quit QuietShelf") { NSApp.terminate(nil) })
+            if mode.managesBounce {
+                menu.addItem(Choice("Restore Dock Bouncing and Quit") { [weak self] in
+                    guard let self else { return }
+                    if self.mode.restoreBounce() { NSApp.terminate(nil) }
+                    else { self.showDockError() }
+                })
+            } else {
+                menu.addItem(Choice("Quit QuietShelf") { NSApp.terminate(nil) })
+            }
         }
     }
 

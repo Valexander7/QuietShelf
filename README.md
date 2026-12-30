@@ -35,7 +35,7 @@ Hover over the blue folder for two seconds or click it to expand the other icons
 - **Make a favorite in one drag.** Drag an app left of the folder and drop it at the line. Drag it back onto the folder to unpin it. The app keeps running.
 - **Quit from the Dock.** Hover over a running app and click the **×**. QuietShelf asks the app to quit normally, so it can offer to save your work. Pinned icons stay in place.
 - **Find an icon by feel.** Hover to magnify nearby icons and see the app name. Keep the Dock at the bottom or move it to either side.
-- **Stay up to date.** After installing 1.5.4, QuietShelf can download and install new releases while the shelf is idle.
+- **Stay up to date.** With version 1.5.4 or later, QuietShelf can download and install new releases while the shelf is idle.
 - **Keep your desktop private.** No account, tracking or screen recording. Your app list, favorites and browser tabs stay on your Mac.
 
 If you like [DockDoor Pro’s Stack Open Apps feature](https://pro.dockdoor.net/CHANGELOG#:~:text=Stack%20Open%20Apps%20into%20one%20dock%20icon), QuietShelf is a free alternative for grouping open apps. It’s an independent project focused on switching between apps. It doesn’t show individual window previews.
@@ -65,9 +65,11 @@ GitHub receives ordinary download requests, including your IP address. QuietShel
 
 QuietShelf starts with a copy of your Dock favorites. Drag to rearrange them or right-click an icon for more options. Finder stays first. Drop outside the row to cancel a drag.
 
-**Apple’s Dock settings stay as they are until you opt in.** To use QuietShelf as your main Dock, right-click the blue folder or use the menu bar icon and choose **Use QuietShelf as My Dock**.
+**Starting with 1.5.5, Install & Open turns off Apple Dock bouncing** for app launches and alerts. This keeps icons from peeking out of a hidden Dock. The Dock may briefly restart. Your Dock stays in place and your login settings stay the same. If QuietShelf is already your main Dock, the update applies this change once. Other existing installations keep their settings.
 
-QuietShelf saves your Dock settings, requests launch at login, moves Apple’s Dock to the right, enables auto-hide and sets a one-day reveal delay. It restarts the Dock to apply those changes. Check the menu for login status. Apple’s Dock still runs and can appear in Mission Control. The delay uses an undocumented preference that could change with macOS updates.
+To use QuietShelf as your main Dock, right-click the blue folder or use the menu bar icon and choose **Use QuietShelf as My Dock**.
+
+QuietShelf saves your Dock settings, requests launch at login, moves Apple’s Dock to the right, enables auto-hide and sets a one-day reveal delay. It restarts the Dock to apply those changes. Check the menu for login status. Apple’s Dock still runs and can appear in Mission Control. Choosing this mode also disables bouncing if QuietShelf hasn’t already set it up. The delay and alert bounce settings use undocumented preferences that may change with macOS updates.
 
 ## Hover and quit
 
@@ -85,7 +87,7 @@ On first use, macOS may ask if QuietShelf can control that browser. [Automation 
 
 Choose **Restore Apple Dock and Quit** from the menu bar or by right-clicking the blue folder. QuietShelf restores saved settings, preserves later changes you made separately and removes the login item it added.
 
-If QuietShelf stopped unexpectedly, reopen the installed app to restore your settings. **Option + Command + D** can bring Apple’s Dock back into view. Restore before moving QuietShelf to the Trash. If you never enabled replacement mode, just quit QuietShelf.
+If QuietShelf stopped unexpectedly, reopen the installed app to restore your settings. **Option + Command + D** can bring Apple’s Dock back into view. Restore before moving QuietShelf to the Trash. If you never enabled replacement mode, choose **Restore Dock Bouncing and Quit** to return to your original bounce settings, or **Quit QuietShelf** if no settings were changed.
 
 ## How it works
 

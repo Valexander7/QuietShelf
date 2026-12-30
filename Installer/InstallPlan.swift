@@ -9,7 +9,13 @@ struct InstallPlan {
     let applications: URL
     var destination: URL { applications.appendingPathComponent("QuietShelf.app", isDirectory: true) }
 
-    enum Action: Equatable { case install, open, update(AppVersion) }
+    enum Action: Equatable {
+        case install, open, update(AppVersion)
+
+        var launchArguments: [String] {
+            self == .install ? ["--welcome", "--quiet-dock"] : ["--welcome"]
+        }
+    }
     enum Problem: LocalizedError {
         case invalid, occupied, folder, changed
         var errorDescription: String? {

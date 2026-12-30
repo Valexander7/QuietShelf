@@ -11,11 +11,11 @@ final class Installer: NSObject, NSApplicationDelegate {
         switch action {
         case .install:
             alert.messageText = "Install QuietShelf?"
-            alert.informativeText = "QuietShelf will open from your Applications folder. Use its menu bar icon to get started. Your Apple Dock settings will stay the same."
+            alert.informativeText = "QuietShelf will open from your Applications folder and turn off Apple Dock bouncing for launches and alerts. The Dock may restart. Its position and visibility stay the same. You can restore bouncing from the QuietShelf menu."
             alert.addButton(withTitle: "Install & Open")
         case .update(let old):
             alert.messageText = "Update QuietShelf " + old.version + "?"
-            alert.informativeText = "QuietShelf will restart. Your favorites, Dock position and other apps will stay in place."
+            alert.informativeText = "QuietShelf will restart. If you use it as your main Dock, it will turn off Apple Dock bouncing for launches and alerts. Your favorites and Dock position stay in place."
             alert.addButton(withTitle: "Update & Open")
         case .open:
             alert.messageText = "QuietShelf is already installed"
@@ -41,6 +41,7 @@ final class Installer: NSObject, NSApplicationDelegate {
                 precondition(prompt(.update(current), updatable: true).buttons.first?.title == "Update & Open")
                 precondition(ui.informativeText.contains("GitHub"))
             }
+            precondition(ui.informativeText.contains("turn off Apple Dock bouncing"))
             precondition(ui.buttons.map(\.title) == ["Install & Open", "Cancel"])
             precondition(prompt(.open).buttons.first?.title == "Open QuietShelf")
             precondition(!ui.window.isVisible)
@@ -111,7 +112,7 @@ final class Installer: NSObject, NSApplicationDelegate {
             let installed = try plan.perform(action)
             let config = NSWorkspace.OpenConfiguration()
             config.createsNewApplicationInstance = false
-            config.arguments = ["--welcome"]
+            config.arguments = action.launchArguments
             NSWorkspace.shared.openApplication(at: installed, configuration: config) { app, error in
                 DispatchQueue.main.async {
                     if app == nil || error != nil {

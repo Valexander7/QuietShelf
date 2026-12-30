@@ -4,6 +4,76 @@ import ServiceManagement
 @main
 enum InterfaceTest {
     @MainActor
+    static func checkDockBounce() {
+        let defaults = EphemeralDefaults()
+        let base: [String: Any] = ["orientation": "bottom", "autohide": false, "tilesize": 48]
+        var dock = base
+        var writes = 0
+        var failNext = false
+        func makeMode() -> DockMode {
+            DockMode(isolated: defaults, read: { dock }, write: { desired, managed in
+                writes += 1
+                for key in managed.keys { dock[key] = desired[key] }
+                if failNext { failNext = false; return false }
+                return true
+            })
+        }
+        let mode = makeMode()
+        let install = InstallPlan.Action.install.launchArguments
+        precondition(install.contains("--welcome") && install.contains("--quiet-dock"))
+        precondition(!InstallPlan.Action.open.launchArguments.contains("--quiet-dock"))
+        precondition(mode.prepareBounce(installing: false) && writes == 0)
+        precondition(mode.prepareBounce(installing: install.contains("--quiet-dock")))
+        precondition(!mode.enabled && mode.managesBounce && writes == 1)
+        precondition(dock["no-bouncing"] as? Bool == true && dock["launchanim"] as? Bool == false)
+        precondition(dock["orientation"] as? String == "bottom" && dock["autohide"] as? Bool == false)
+        precondition(makeMode().prepareBounce(installing: true) && writes == 1)
+        precondition(mode.restoreBounce() && dock as NSDictionary == base as NSDictionary)
+
+        // Preserve explicit choices, including settings that were already quiet.
+        for launch in [true, false] {
+            for quiet in [true, false] {
+                dock["launchanim"] = launch
+                dock["no-bouncing"] = quiet
+                let original = dock
+                precondition(mode.prepareBounce(installing: true))
+                precondition(mode.enable() && mode.enabled)
+                precondition(makeMode().restore() && dock as NSDictionary == original as NSDictionary)
+            }
+        }
+        dock = base
+        let before = writes
+        precondition(mode.enable() && writes == before + 1)
+        precondition(dock["no-bouncing"] as? Bool == true && dock["orientation"] as? String == "right")
+        dock["launchanim"] = true
+        precondition(mode.restore() && dock["launchanim"] as? Bool == true && dock["no-bouncing"] == nil)
+
+        // A pre-1.5.5 backup has no bounce values. Capture them once on upgrade.
+        dock = DockSettings.hidden
+        dock["orientation"] = "left"
+        dock["no-bouncing"] = true
+        defaults.set(["original": ["orientation": "bottom"]], forKey: "QuietShelf.savedDock.v1")
+        precondition(mode.prepareBounce(installing: false))
+        precondition(dock["orientation"] as? String == "left" && dock["launchanim"] as? Bool == false)
+        dock["launchanim"] = true
+        precondition(makeMode().prepareBounce(installing: false))
+        precondition(dock["launchanim"] as? Bool == true)
+        precondition(mode.restore() && dock["no-bouncing"] as? Bool == true)
+        precondition(dock["launchanim"] as? Bool == true && dock["orientation"] as? String == "left")
+        precondition(!mode.managesBounce && !mode.enabled)
+
+        dock = base
+        failNext = true
+        precondition(!mode.prepareBounce(installing: true) && !mode.managesBounce)
+        precondition(dock as NSDictionary == base as NSDictionary)
+        precondition(mode.prepareBounce(installing: true))
+        failNext = true
+        precondition(!mode.enable() && !mode.enabled && mode.managesBounce)
+        precondition(mode.restoreBounce() && dock as NSDictionary == base as NSDictionary)
+        print("Dock bouncing OK. Install, standalone, replacement, upgrade, manual edits and rollback.")
+    }
+
+    @MainActor
     static func checkEdge(_ screen: NSScreen, side: ShelfSide, controller: Controller) {
         let edge = EdgeShelf(screen: screen, side: side, showWindow: false) {
             controller.bar(width: $0)
@@ -291,6 +361,7 @@ enum InterfaceTest {
         let position = status.item(withTitle: "Shelf Position")!.submenu!
         precondition(position.items.map(\.title) == ["Left", "Bottom", "Right"])
         precondition(position.items.map(\.state) == [.off, .on, .off])
+        checkDockBounce()
         let originalDock: [String: Any] = ["orientation": "bottom", "autohide": true]
         let restored = DockSettings.restoring(originalDock, current: DockSettings.hidden)
         precondition(restored as NSDictionary == originalDock as NSDictionary)
@@ -302,6 +373,7 @@ enum InterfaceTest {
         precondition(DockMode.mayRegister(.notFound) && DockMode.mayRegister(.notRegistered))
         precondition(!DockMode.mayRegister(.requiresApproval) && !DockMode.mayRegister(.enabled))
         let isolated = DockMode(defaults: defaults)
+        precondition(!isolated.prepareBounce(installing: true))
         precondition(!isolated.enable() && !isolated.enabled && !isolated.restore())
         let keep = status.item(withTitle: "Keep Shelf Visible") as! Choice
         keep.choose()
