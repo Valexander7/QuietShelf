@@ -1,17 +1,17 @@
-<p align="center">
-  <img src="docs/icon.png" width="88" height="88" alt="">
-</p>
-
 <h1 align="center">QuietShelf</h1>
 
 <p align="center">
-  <strong>Keep your apps open. Keep your Dock short.</strong><br>
-  A free, open-source Dock for Mac.
+  <img src="docs/quit-from-dock.gif" width="440" alt="QuietShelf demo showing Music, Maps and Calculator quitting from the Dock while the cursor stays in Notes.">
+</p>
+
+<p align="center">
+  <strong>Quit apps without switching to them.</strong><br>
+  Hover over a running app in the Dock and click <strong>×</strong> to quit it.
 </p>
 
 <p align="center">
   <a href="https://github.com/Valexander7/QuietShelf/releases/latest/download/QuietShelf.dmg"><img src="docs/download.svg" width="254" height="48" alt="Download QuietShelf for Mac (.dmg)"></a><br>
-  macOS 14+ · Apple silicon and Intel · <a href="https://github.com/Valexander7/QuietShelf/releases/latest">Release notes</a><br>
+  Free and open source · macOS 14+ · Apple silicon and Intel · <a href="https://github.com/Valexander7/QuietShelf/releases/latest">Release notes</a><br>
   <a href="#install-quietshelf">Install instructions</a> · <a href="#build-from-source">Build from source</a> · <a href="LICENSE">MIT license</a>
 </p>
 
