@@ -18,7 +18,8 @@ enum HoverTest {
     }
 
     static func exerciseHover(_ controller: Controller) {
-        precondition(ShelfView.folderHoverDelay == 5)
+        precondition(ShelfView.folderHoverDelay == 2)
+        let delay = ShelfView.folderHoverDelay
         let bars = (0..<7).map { _ in controller.bar(width: 1350) }
         let panels = bars.map(panel)
         defer { for b in bars { b.stop() }; for p in panels { p.orderOut(nil) } }
@@ -40,7 +41,7 @@ enum HoverTest {
         bars[6].settle()
         precondition(!bars[6].folderOpen)
         RunLoop.current.run(until: Date().addingTimeInterval(1))
-        // Small movement inside the folder cannot restart the five seconds.
+        // Small movement inside the folder cannot restart the timer.
         let b = bars[0]
         let p = center(b.folderButton)
         b.hover(at: NSPoint(x: p.x+1, y: p.y+1))
@@ -49,14 +50,14 @@ enum HoverTest {
         bars[3].settle()
         bars[4].resume()
         let elapsed = { ProcessInfo.processInfo.systemUptime - start }
-        while elapsed() < 4.9 {
+        while elapsed() < delay - 0.10 {
             precondition(bars.allSatisfy { !$0.folderOpen })
             RunLoop.current.run(until: Date().addingTimeInterval(0.015))
         }
-        while elapsed() < 5.55 && !bars.prefix(3).allSatisfy({ $0.folderOpen }) {
+        while elapsed() < delay + 0.55 && !bars.prefix(3).allSatisfy({ $0.folderOpen }) {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
-        precondition(elapsed() >= 4.99 && bars.prefix(3).allSatisfy { $0.folderOpen })
+        precondition(elapsed() >= delay - 0.01 && bars.prefix(3).allSatisfy { $0.folderOpen })
         precondition(bars.dropFirst(3).allSatisfy { !$0.folderOpen })
         for bar in bars.prefix(3) {
             bar.settle()

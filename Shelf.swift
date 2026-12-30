@@ -296,7 +296,7 @@ final class ShelfView: NSView {
     private let onMenu: (ShelfItem) -> NSMenu
     private var identities: [String] = []
     private var running: Set<String> = []
-    static let folderHoverDelay: TimeInterval = 5
+    static let folderHoverDelay: TimeInterval = 2
     private var folderTimer: Timer?
     private var quitTargets: [String: NSRunningApplication] = [:]
     let quitButton = QuitButton()
@@ -331,7 +331,7 @@ final class ShelfView: NSView {
         onOpen = open
         onMenu = menu
         folderButton = ActionButton(label: "Other Apps", icon: Self.folderIcon())
-        folderButton.cell?.setAccessibilityHelp("Click or hover for five seconds to show other running apps.")
+        folderButton.cell?.setAccessibilityHelp("Click or hover for two seconds to show other running apps.")
         current = DockLayout.make(count: pins.count+1, folder: pins.count, available: length,
                                   normal: theme.normal, large: theme.large)
         super.init(frame: .zero)
@@ -451,8 +451,8 @@ final class ShelfView: NSView {
         buttons = Array(buttons.prefix(favoriteCount+1))
         identities = Array(identities.prefix(favoriteCount+1))
         if open { items.forEach { append($0) } }
-        folderButton.cell?.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for five seconds to show other running apps.")
-        folderButton.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for five seconds to show other running apps.")
+        folderButton.cell?.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for two seconds to show other running apps.")
+        folderButton.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for two seconds to show other running apps.")
         refreshDots()
         opening = true
         animate(to: geometry(), duration: 0.19)

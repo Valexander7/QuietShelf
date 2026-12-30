@@ -25,7 +25,7 @@ Pick the apps you reach for all day. QuietShelf keeps those icons together and t
   <img src="docs/favorites.png" width="345" alt="Finder, Safari, Messages, Mail and Notes beside the blue Other Apps folder">
 </p>
 
-Hover over the blue folder for five seconds or click it to expand the other icons immediately. Pick one to switch apps. Move away and the row folds back up.
+Hover over the blue folder for two seconds or click it to expand the other icons immediately. Pick one to switch apps. Move away and the row folds back up.
 
 <p align="center">
   <img src="docs/expanded.png" width="783" alt="The same five favorites with seven more apps to the right of the folder. Music is magnified on hover.">
@@ -59,7 +59,7 @@ QuietShelf saves your Dock settings, requests launch at login, moves Apple’s D
 
 ## Hover and quit
 
-Hover over **Other Apps** continuously for five seconds. Moving off the folder, starting a drag or opening a menu cancels the timer. Clicking still opens and closes the folder immediately.
+Hover over **Other Apps** continuously for two seconds. Moving off the folder, starting a drag or opening a menu cancels the timer. Clicking still opens and closes the folder immediately.
 
 The **×** appears on the upper-left corner of the hovered running app. Press and release on it to quit. Drag off the button to cancel. In an app’s shortcut menu, **X** also requests Quit. For a browser with open tabs, look under **Options**. QuietShelf never listens for X while you type in other apps. Finder, QuietShelf and closed apps have no Quit button.
 
