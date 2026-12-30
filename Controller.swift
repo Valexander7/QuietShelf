@@ -22,6 +22,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let prefs: UserDefaults
     private var status: NSStatusItem?
     private var welcome: NSPopover?
+    private var updates: UpdateManager?
     private let mainMenu = NSMenu()
     private let sideKey = "QuietShelf.side"
     private let mode: DockMode
@@ -52,6 +53,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updates = UpdateManager.installed(defaults: prefs) { [weak self] in
+            guard let self, self.menuDepth == 0, !self.waitingForTabs, self.welcome?.isShown != true,
+                  NSApp.modalWindow == nil, NSEvent.pressedMouseButtons == 0 else { return false }
+            return !self.edges.contains { edge in
+                if let bar = edge.panel.contentView as? ShelfView, bar.trackingApp || bar.folderOpen { return true }
+                return edge.panel.isVisible && edge.panel.frame.contains(NSEvent.mouseLocation)
+            }
+        }
         if let check = backgroundCheck { check(); return }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status?.button?.image = NSImage(systemSymbolName: "rectangle.bottomthird.inset.filled",
@@ -61,6 +70,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.delegate = self
         status?.menu = mainMenu
         rebuild()
+        updates?.schedule()
         if CommandLine.arguments.contains("--welcome") {
             DispatchQueue.main.async { [weak self] in self?.showWelcome() }
         }
@@ -114,6 +124,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        updates?.stop()
         welcome?.close()
         welcome = nil
         NotificationCenter.default.removeObserver(self)
@@ -353,6 +364,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.updateViews()
         })
         submenu("Manage Favorites", manage, to: menu)
+        if let updates { submenu("Updates", updates.menu(), to: menu) }
         menu.addItem(.separator())
         if mode.enabled {
             let label = mode.loginEnabled ? "Starts at Login" : "Login Item Inactive"

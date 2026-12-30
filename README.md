@@ -15,7 +15,7 @@
   <a href="#install-quietshelf">Install instructions</a> · <a href="#build-from-source">Build from source</a> · <a href="LICENSE">MIT license</a>
 </p>
 
-> **First open** · The installer and app are locally signed and haven’t been notarized by Apple. macOS may block either one. See [Apple’s guidance on downloaded apps](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
+> **Mac security** · The installer and app are locally signed and haven’t been notarized by Apple. macOS may ask for approval or block the installer, the app or an updated copy. See [Apple’s guidance on downloaded apps](https://support.apple.com/en-us/102445) or [build from source](#build-from-source).
 
 ## Twelve apps open, five in sight
 
@@ -35,19 +35,31 @@ Hover over the blue folder for two seconds or click it to expand the other icons
 - **Make a favorite in one drag.** Drag an app left of the folder and drop it at the line. Drag it back onto the folder to unpin it. The app keeps running.
 - **Quit from the Dock.** Hover over a running app and click the **×**. QuietShelf asks the app to quit normally, so it can offer to save your work. Pinned icons stay in place.
 - **Find an icon by feel.** Hover to magnify nearby icons and see the app name. Keep the Dock at the bottom or move it to either side.
-- **Keep your desktop private.** QuietShelf runs locally without accounts, tracking or screen recording. Only the optional tab menu asks for browser access.
+- **Stay up to date.** After installing 1.5.4, QuietShelf can download and install new releases while the shelf is idle.
+- **Keep your desktop private.** No account, tracking or screen recording. Your app list, favorites and browser tabs stay on your Mac.
 
 If you like [DockDoor Pro’s Stack Open Apps feature](https://pro.dockdoor.net/CHANGELOG#:~:text=Stack%20Open%20Apps%20into%20one%20dock%20icon), QuietShelf is a free alternative for grouping open apps. It’s an independent project focused on switching between apps. It doesn’t show individual window previews.
 
 ## Install QuietShelf
 
 1. [Download QuietShelf.dmg](https://github.com/Valexander7/QuietShelf/releases/latest/download/QuietShelf.dmg) and open it.
-2. Double-click **Install QuietShelf**, then choose **Install & Open**. The installer copies the app to your own Applications folder (`~/Applications`) and opens it. You can eject the disk image afterward.
+2. Double-click **Install QuietShelf**, then choose **Install & Open** or **Update & Open**. The installer copies the app to your own Applications folder (`~/Applications`) and opens it. You can eject the disk image afterward.
 3. Look for QuietShelf in your menu bar. Move the pointer to the middle of the bottom edge to reveal your favorites. If Apple’s Dock gets in the way, use the menu bar icon to change **Shelf Position** or choose **Keep Shelf Visible**.
 
 The download includes Apple silicon and Intel builds targeting macOS 14 or later. Tested on Apple silicon with macOS 27.3.1. No developer tools are needed to use the installer.
 
-**Already have QuietShelf?** The installer leaves existing copies alone. To upgrade, [restore Apple’s Dock](#switch-back-to-apples-dock) and quit the old app, then move it out of Applications before running the installer. Your favorites are stored separately.
+**Coming from 1.5.1, 1.5.2 or 1.5.3?** Download the disk image once more and choose **Update & Open**. The installer recognizes the official releases in your own Applications folder. Your favorites and Dock setup stay in place. If you installed a custom build, [restore Apple’s Dock](#switch-back-to-apples-dock) and move the old copy aside before installing.
+
+## Automatic updates
+
+From 1.5.4, official installs check GitHub about once a day while QuietShelf is running. A verified new release downloads in the background. When you’re done using the shelf, QuietShelf briefly restarts. Your other apps stay open.
+
+- **Check now** from the menu bar icon or by right-clicking the blue folder. Choose **Updates → Check for Updates…**.
+- **Turn updates off** by unchecking **Updates → Update Automatically**. Manual checks still work.
+
+QuietShelf verifies the signed release notice and the downloaded file before opening it. If the new version doesn’t launch, QuietShelf attempts to restore the previous copy. If macOS blocks that version, use **Check for Updates…** to retry. [Apple’s guidance](https://support.apple.com/en-us/102445) explains the alerts.
+
+GitHub receives ordinary download requests, including your IP address. QuietShelf sends no app names, tab titles, favorites or account information. The updater works in the per-user Applications folder created by the installer.
 
 ## Set up your Dock
 
@@ -92,15 +104,17 @@ cd QuietShelf
 open -R build/QuietShelf.app
 ```
 
-Move the selected app into Applications and open it. Use `./build.sh --universal` to build both architectures.
+Move the selected app into Applications and open it. Use `./build.sh --universal` to build both architectures. Source builds leave automatic updates out so an official release won’t replace your changes.
 
 Run `./package.sh` from a logged-in Mac desktop to build a universal installer from source. It runs the tests, mounts the disk image out of sight, installs into a temporary directory and checks that the installed app works. The image and SHA-256 checksum are in `build/release/`.
+
+For official releases, follow the [signed update publishing guide](docs/UPDATES.md). The release build produces the installer, update archive, signed notice and checksums together.
 
 ## Contributing
 
 Found a problem? [Open an issue](https://github.com/Valexander7/QuietShelf/issues/new) with your macOS version, shelf position and steps to reproduce it. Crop out personal information from screenshots.
 
-To test a change, run `./build.sh` and then `./test.sh` from a logged-in Mac desktop. Leave at least one regular app such as Terminal open besides Finder, Calculator and TextEdit. Tests use isolated settings and offscreen controls to check app lists, hover, dragging, all three edges, restoring preferences and the browser menu with sample tabs. The tests also time the folder hover and intercept Quit actions so they never quit your apps. The test suite never requests browser access. Local test previews in `build/` may show your app icons and are excluded from Git.
+To test a change, run `./build.sh` and then `./test.sh` from a logged-in Mac desktop. Leave at least one regular app such as Terminal open besides Finder, Calculator and TextEdit. Tests use isolated settings and offscreen controls to check app lists, hover, dragging, all three edges, restoring preferences and the browser menu with sample tabs. The tests also time the folder hover and intercept Quit actions so they never quit your apps. An isolated, windowless test app also exercises a signed update, a failed restart, offline recovery and the update switch. The test suite never requests browser access or a release key. Local test previews in `build/` may show your app icons and are excluded from Git.
 
 ## License
 

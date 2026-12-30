@@ -15,8 +15,7 @@ enum QuietShelf {
         // Read-only smoke check in the actual bundle. No visible windows or preference writes.
         app.setActivationPolicy(.accessory)
         if !check, let id = Bundle.main.bundleIdentifier,
-           NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }) {
+           !UpdateHandoff.canStart(NSRunningApplication.runningApplications(withBundleIdentifier: id)) {
             return
         }
         let controller = Controller(defaults: check ? EphemeralDefaults() : .standard)
@@ -58,6 +57,14 @@ enum QuietShelf {
                     bar.settle()
                     guard !bar.folderOpen, bar.buttons.count == items.pins.count+1 else {exit(8)}
                     edge.collapse()
+                }
+                if Bundle.main.object(forInfoDictionaryKey: Release.keyName) != nil {
+                    let status = NSMenu()
+                    controller.fillStatusMenu(status)
+                    guard let updates = status.item(withTitle: "Updates")?.submenu,
+                          updates.item(withTitle: "Check for Updates…")?.action != nil,
+                          updates.item(withTitle: "Update Automatically")?.state == .on else { exit(9) }
+                    print("Release update controls OK. No network request.")
                 }
                 let menu = controller.otherMenu()
                 let ids = items.others.map(\.id)

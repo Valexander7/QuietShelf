@@ -9,7 +9,7 @@ struct InstallPlan {
     let applications: URL
     var destination: URL { applications.appendingPathComponent("QuietShelf.app", isDirectory: true) }
 
-    enum Action { case install, open }
+    enum Action: Equatable { case install, open, update(AppVersion) }
     enum Problem: LocalizedError {
         case invalid, occupied, folder, changed
         var errorDescription: String? {
@@ -34,14 +34,14 @@ struct InstallPlan {
 
     // Verify bundle integrity for both architectures. An ad hoc signature does
     // not establish publisher identity or Apple notarization.
-    func validate(_ url: URL) throws {
+    func validate(_ url: URL, expectedIdentifier: String = InstallPlan.identifier) throws {
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
         let plist = url.appendingPathComponent("Contents/Info.plist")
         guard try kind(url) == .typeDirectory,
               let data = try? Data(contentsOf: plist),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              info["CFBundleIdentifier"] as? String == Self.identifier,
+              info["CFBundleIdentifier"] as? String == expectedIdentifier,
               info["CFBundleExecutable"] as? String == "QuietShelf",
               files.isExecutableFile(atPath: url.appendingPathComponent("Contents/MacOS/QuietShelf").path),
               SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
@@ -53,10 +53,24 @@ struct InstallPlan {
         try validate(source)
         if let type = try kind(applications), type != .typeDirectory { throw Problem.folder }
         guard let type = try kind(destination) else { return .install }
-        guard type == .typeDirectory,
-              files.contentsEqual(atPath: source.path, andPath: destination.path) else { throw Problem.occupied }
-        try validate(destination)
-        return .open
+        guard type == .typeDirectory else { throw Problem.occupied }
+        if files.contentsEqual(atPath: source.path, andPath: destination.path) {
+            try validate(destination)
+            return .open
+        }
+        guard let incoming = try? AppVersion(at: source),
+              (try? validate(destination)) != nil,
+              let old = try? AppVersion.forReplacement(at: destination, incomingKey: incoming.key),
+              old.key == incoming.key, incoming.build > old.build,
+              incoming.version.compare(old.version, options: .numeric) == .orderedDescending
+        else { throw Problem.occupied }
+        return .update(old)
+    }
+
+    func prepareUpdate(_ approved: Action) throws -> (UpdateInstall, UpdateInstall.Stage) {
+        guard case .update(let old) = approved, try action() == approved else { throw Problem.changed }
+        let install = UpdateInstall(home: applications.deletingLastPathComponent(), installed: destination, current: old)
+        return (install, try install.stageBundled(source))
     }
 
     /// Recheck after consent, stage on the destination volume and publish in
@@ -64,6 +78,7 @@ struct InstallPlan {
     func perform(_ approved: Action) throws -> URL {
         guard try action() == approved else { throw Problem.changed }
         if approved == .open { return destination }
+        guard approved == .install else { throw Problem.changed }
         if try kind(applications) == nil {
             try files.createDirectory(at: applications, withIntermediateDirectories: false)
         }
