@@ -37,6 +37,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var presentTabs: (NSMenu, NSPoint, NSView) -> Void = { menu, point, view in
         menu.popUp(positioning: nil, at: point, in: view)
     }
+    var requestQuit: (NSRunningApplication) -> Bool = { $0.terminate() }
     var testOpen: ((ShelfItem) -> Void)?
     var backgroundCheck: (() -> Void)?
 
@@ -145,18 +146,30 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.launch(item)
         }, menu: { [weak self] item in
             guard let self else { return NSMenu() }
+            let menu: NSMenu
             if self.catalog.pins.contains(where: { $0.id == item.id }) {
-                return self.pinMenu(item)
+                menu = self.pinMenu(item)
+            } else {
+                menu = NSMenu()
+                menu.delegate = self
+                menu.addItem(Choice("Add to Favorites") { [weak self] in
+                    self?.catalog.pin(item)
+                    self?.updateViews()
+                })
             }
-            let menu = NSMenu()
-            menu.delegate = self
-            menu.addItem(Choice("Add to Favorites") { [weak self] in
-                self?.catalog.pin(item)
-                self?.updateViews()
-            })
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: item.id)
+                .first(where: AppCatalog.canQuit) {
+                let quit = Choice("Quit \(item.name)") { [weak self] in self?.quit(app) }
+                // Only this contextual menu handles X. No global keystroke monitor.
+                quit.keyEquivalent = "x"
+                quit.keyEquivalentModifierMask = []
+                menu.addItem(.separator())
+                menu.addItem(quit)
+            }
             return menu
         })
         view.side = side
+        view.quitButton.onQuit = { [weak self] in self?.quit($0) }
         view.onBrowserMenu = { [weak self] app, button, _ in
             self?.showTabs(app, from: button) ?? false
         }
@@ -186,6 +199,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return menu
         }
         return view
+    }
+
+    private func quit(_ app: NSRunningApplication) {
+        guard AppCatalog.canQuit(app) else { return }
+        // The app handles saving and cancellation. Workspace notifications
+        // update the row only after an actual exit. Leave favorites alone.
+        if !requestQuit(app) && !app.isTerminated { NSSound.beep() }
     }
 
     private func toggleFolder(_ bar: ShelfView) {

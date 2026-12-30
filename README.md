@@ -25,7 +25,7 @@ Pick the apps you reach for all day. QuietShelf keeps those icons together and t
   <img src="docs/favorites.png" width="345" alt="Finder, Safari, Messages, Mail and Notes beside the blue Other Apps folder">
 </p>
 
-Click the folder and the other icons slide into the same row. Click one to switch apps. Move away and the row folds back up.
+Hover over the blue folder for five seconds or click it to expand the other icons immediately. Pick one to switch apps. Move away and the row folds back up.
 
 <p align="center">
   <img src="docs/expanded.png" width="783" alt="The same five favorites with seven more apps to the right of the folder. Music is magnified on hover.">
@@ -33,6 +33,7 @@ Click the folder and the other icons slide into the same row. Click one to switc
 
 - **Jump straight to a browser tab.** Right-click Chrome or Brave and pick a tab by title. This works in the main row and inside the blue folder.
 - **Make a favorite in one drag.** Drag an app left of the folder and drop it at the line. Drag it back onto the folder to unpin it. The app keeps running.
+- **Quit from the Dock.** Hover over a running app and click the **×**. QuietShelf asks the app to quit normally, so it can offer to save your work. Pinned icons stay in place.
 - **Find an icon by feel.** Hover to magnify nearby icons and see the app name. Keep the Dock at the bottom or move it to either side.
 - **Keep your desktop private.** QuietShelf runs locally without accounts, tracking or screen recording. Only the optional tab menu asks for browser access.
 
@@ -55,6 +56,12 @@ QuietShelf starts with a copy of your Dock favorites. Drag to rearrange them or 
 **Apple’s Dock settings stay as they are until you opt in.** To use QuietShelf as your main Dock, right-click the blue folder or use the menu bar icon and choose **Use QuietShelf as My Dock**.
 
 QuietShelf saves your Dock settings, requests launch at login, moves Apple’s Dock to the right, enables auto-hide and sets a one-day reveal delay. It restarts the Dock to apply those changes. Check the menu for login status. Apple’s Dock still runs and can appear in Mission Control. The delay uses an undocumented preference that could change with macOS updates.
+
+## Hover and quit
+
+Hover over **Other Apps** continuously for five seconds. Moving off the folder, starting a drag or opening a menu cancels the timer. Clicking still opens and closes the folder immediately.
+
+The **×** appears on the upper-left corner of the hovered running app. Press and release on it to quit. Drag off the button to cancel. In an app’s shortcut menu, **X** also requests Quit. For a browser with open tabs, look under **Options**. QuietShelf never listens for X while you type in other apps. Finder, QuietShelf and closed apps have no Quit button.
 
 ## Switch browser tabs
 
@@ -93,7 +100,7 @@ Run `./package.sh` from a logged-in Mac desktop to build a universal installer f
 
 Found a problem? [Open an issue](https://github.com/Valexander7/QuietShelf/issues/new) with your macOS version, shelf position and steps to reproduce it. Crop out personal information from screenshots.
 
-To test a change, run `./build.sh` and then `./test.sh` from a logged-in Mac desktop. Leave at least one regular app such as Terminal open besides Finder, Calculator and TextEdit. Tests use isolated settings and offscreen controls to check app lists, hover, dragging, all three edges, restoring preferences and the browser menu with sample tabs. The test suite never requests browser access. Local test previews in `build/` may show your app icons and are excluded from Git.
+To test a change, run `./build.sh` and then `./test.sh` from a logged-in Mac desktop. Leave at least one regular app such as Terminal open besides Finder, Calculator and TextEdit. Tests use isolated settings and offscreen controls to check app lists, hover, dragging, all three edges, restoring preferences and the browser menu with sample tabs. The tests also time the folder hover and intercept Quit actions so they never quit your apps. The test suite never requests browser access. Local test previews in `build/` may show your app icons and are excluded from Git.
 
 ## License
 

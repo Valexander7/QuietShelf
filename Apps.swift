@@ -10,6 +10,14 @@ struct ShelfItem: Identifiable {
 @MainActor
 final class AppCatalog {
     static let finderID = "com.apple.finder"
+    static func canQuit(_ app: NSRunningApplication) -> Bool {
+        guard let id = app.bundleIdentifier, app.bundleURL != nil,
+              app.activationPolicy == .regular, !app.isTerminated,
+              app.processIdentifier > 1, app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { return false }
+        return id != finderID && id != "org.quietshelf.launcher" && id != "com.apple.dock"
+    }
+
     private static let key = "QuietShelf.favorites.v1"
     private let defaults: UserDefaults
     private let workspace = NSWorkspace.shared

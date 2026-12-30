@@ -15,4 +15,6 @@ xcrun swiftc "${flags[@]}" Apps.swift BrowserTabs.swift Shelf.swift Drag.swift D
 build/DragTest
 xcrun swiftc "${flags[@]}" Apps.swift BrowserTabs.swift Shelf.swift Drag.swift DockLayout.swift DockMode.swift Controller.swift Tests/BrowserMenuTest.swift -o build/BrowserMenuTest
 build/BrowserMenuTest
+xcrun swiftc "${flags[@]}" Apps.swift BrowserTabs.swift Shelf.swift Drag.swift DockLayout.swift DockMode.swift Controller.swift Tests/HoverTest.swift -o build/HoverTest
+build/HoverTest
 build/QuietShelf.app/Contents/MacOS/QuietShelf --check

@@ -276,7 +276,7 @@ enum InterfaceTest {
             precondition(AppCatalog(defaults: defaults).pins.last?.id == item.id)
             let bar2 = controller.bar(width: 1400)
             let options = bar2.buttons[bar2.buttons.count - 2].context!()
-            (options.items.last! as! Choice).choose()
+            (options.item(withTitle: "Remove from Favorites") as! Choice).choose()
             precondition(catalog.pins.map(\.id) == pins)
             precondition(catalog.others.contains { $0.id == item.id })
             let restoredBar = controller.bar(width: 1400)

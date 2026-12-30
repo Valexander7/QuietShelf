@@ -138,6 +138,104 @@ final class ActionButton: NSButton {
     }
 }
 
+/// A single close control follows the hovered running app. A press must end
+/// on the same button. It never turns into an app launch or drag.
+@MainActor
+final class QuitButton: NSButton {
+    weak var anchor: ActionButton?
+    private(set) var application: NSRunningApplication?
+    private(set) var pressed = false
+    var hot = false { didSet { if oldValue != hot { needsDisplay = true } } }
+    var onQuit: ((NSRunningApplication) -> Void)?
+
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        title = ""
+        target = self
+        action = #selector(choose)
+        isHidden = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(on button: ActionButton, app: NSRunningApplication) {
+        guard !pressed else { return }
+        anchor = button
+        application = app
+        let label = "Quit \(button.label)"
+        setAccessibilityLabel(label)
+        cell?.setAccessibilityLabel(label)
+        let icon = button.frame
+        let size = min(21, max(14, round(icon.width * 0.30)), floor(icon.width * 0.55))
+        frame = NSRect(x: round(icon.minX), y: round(icon.maxY) - size, width: size, height: size)
+        isHidden = false
+    }
+
+    func hide() {
+        anchor = nil
+        application = nil
+        hot = false
+        pressed = false
+        isHighlighted = false
+        isHidden = true
+    }
+
+    func contains(_ point: NSPoint) -> Bool {
+        !isHidden && hypot(point.x - frame.midX, point.y - frame.midY) <= frame.width / 2
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard !isHidden, !event.modifierFlags.contains(.control) else { return }
+        pressed = true
+        isHighlighted = true
+        needsDisplay = true
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard pressed, let parent = superview else { return }
+        isHighlighted = contains(parent.convert(event.locationInWindow, from: nil))
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard pressed, let parent = superview as? ShelfView else { return }
+        let point = parent.convert(event.locationInWindow, from: nil)
+        let hit = contains(point)
+        pressed = false
+        isHighlighted = false
+        needsDisplay = true
+        if hit { choose() }
+        parent.finishQuitPress(at: point)
+    }
+    override func rightMouseDown(with event: NSEvent) { anchor?.rightMouseDown(with: event) }
+
+    @objc private func choose() {
+        guard !isHidden, let app = application, AppCatalog.canQuit(app),
+              anchor?.representedApp?.id == app.bundleIdentifier else { return }
+        onQuit?(app)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.8, dy: 0.8))
+        let fill = hot || isHighlighted ? NSColor.systemRed : NSColor(white: 0.13, alpha: 0.94)
+        (isHighlighted ? fill.shadow(withLevel: 0.25) ?? fill : fill).setFill()
+        circle.fill()
+        NSColor.white.withAlphaComponent(0.88).setStroke()
+        circle.lineWidth = 1.25
+        circle.stroke()
+        let s = bounds.width * 0.16
+        let x = bounds.midX, y = bounds.midY
+        let cross = NSBezierPath()
+        cross.move(to: NSPoint(x: x-s, y: y-s))
+        cross.line(to: NSPoint(x: x+s, y: y+s))
+        cross.move(to: NSPoint(x: x-s, y: y+s))
+        cross.line(to: NSPoint(x: x+s, y: y-s))
+        cross.lineWidth = max(1.4, bounds.width * 0.105)
+        cross.lineCapStyle = .round
+        NSColor.white.setStroke()
+        cross.stroke()
+    }
+}
+
 @MainActor
 private final class Plate: NSView {
     private var glass: NSView?
@@ -191,13 +289,17 @@ final class ShelfView: NSView {
     private var favoriteCount: Int
     private weak var pressedButton: ActionButton?
     private let guide = DragGuide()
-    var trackingApp: Bool { pressedButton != nil }
+    var trackingApp: Bool { pressedButton != nil || quitButton.pressed }
     var onDrop: ((ShelfItem, DropTarget) -> Void)?
     private var pendingRefresh: [ShelfItem]?
     private let onOpen: (ShelfItem) -> Void
     private let onMenu: (ShelfItem) -> NSMenu
     private var identities: [String] = []
     private var running: Set<String> = []
+    static let folderHoverDelay: TimeInterval = 5
+    private var folderTimer: Timer?
+    private var quitTargets: [String: NSRunningApplication] = [:]
+    let quitButton = QuitButton()
     private var tracking: NSTrackingArea?
     private var current: DockLayout
     private var destination: DockLayout?
@@ -229,6 +331,7 @@ final class ShelfView: NSView {
         onOpen = open
         onMenu = menu
         folderButton = ActionButton(label: "Other Apps", icon: Self.folderIcon())
+        folderButton.cell?.setAccessibilityHelp("Click or hover for five seconds to show other running apps.")
         current = DockLayout.make(count: pins.count+1, folder: pins.count, available: length,
                                   normal: theme.normal, large: theme.large)
         super.init(frame: .zero)
@@ -325,13 +428,21 @@ final class ShelfView: NSView {
     }
 
     func refreshDots() {
-        running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let apps = NSWorkspace.shared.runningApplications
+        running = Set(apps.compactMap(\.bundleIdentifier))
+        quitTargets.removeAll(keepingCapacity: true)
+        for app in apps where AppCatalog.canQuit(app) {
+            if let id = app.bundleIdentifier, quitTargets[id] == nil { quitTargets[id] = app }
+        }
         updateMarks()
+        updateQuitButton()
     }
 
     func setFolder(_ open: Bool, items: [ShelfItem]) {
         if trackingApp { pendingRefresh = items; return }
         settle()
+        cancelFolderHover()
+        quitButton.hide()
         showName?(nil, .zero)
         index = nil
         pointer = nil
@@ -340,8 +451,8 @@ final class ShelfView: NSView {
         buttons = Array(buttons.prefix(favoriteCount+1))
         identities = Array(identities.prefix(favoriteCount+1))
         if open { items.forEach { append($0) } }
-        folderButton.cell?.setAccessibilityHelp(open ? "Collapse other apps" : "Expand other apps")
-        folderButton.setAccessibilityHelp(open ? "Collapse other apps" : "Expand other apps")
+        folderButton.cell?.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for five seconds to show other running apps.")
+        folderButton.setAccessibilityHelp(open ? "Collapse other apps" : "Click or hover for five seconds to show other running apps.")
         refreshDots()
         opening = true
         animate(to: geometry(), duration: 0.19)
@@ -388,6 +499,8 @@ final class ShelfView: NSView {
             let name = b === folderButton && folderOpen ? (buttons.count == favoriteCount+1 ? "No other apps open" : "Collapse") : b.label
             showName?(name, b.frame)
         }
+        trackFolder(index.flatMap { buttons.indices.contains($0) ? buttons[$0] : nil })
+        updateQuitButton()
     }
 
     private func updateMarks() {
@@ -448,9 +561,90 @@ final class ShelfView: NSView {
         if wasOpening && window?.isVisible == true { sample() }
     }
 
+    private func cancelFolderHover() {
+        folderTimer?.invalidate()
+        folderTimer = nil
+    }
+
+    private func trackFolder(_ button: ActionButton?) {
+        guard button === folderButton, !folderOpen, !frozen, !opening, !trackingApp,
+              window != nil else { cancelFolderHover(); return }
+        guard folderTimer == nil else { return }
+        let timer = Timer(timeInterval: Self.folderHoverDelay, repeats: false) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.folderTimer === timer else { return }
+                self.folderTimer = nil
+                guard !self.folderOpen, !self.frozen, !self.trackingApp, !self.opening,
+                      self.index == self.favoriteCount, let window = self.window else { return }
+                // Recheck the actual cursor if the pointer moved during a layout change.
+                if window.isVisible {
+                    guard NSEvent.pressedMouseButtons == 0 else { return }
+                    let here = self.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+                    guard self.bounds.contains(here), self.button(at: here) === self.folderButton else { return }
+                }
+                self.folderButton.invoke(self.folderButton)
+            }
+        }
+        folderTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func finishQuitPress(at point: NSPoint) {
+        if let items = pendingRefresh {
+            pendingRefresh = nil
+            setFolder(folderOpen, items: items)
+        }
+        if bounds.contains(point) { hover(at: point) }
+        else { hover(at: nil); leave?() }
+    }
+
+    private func updateQuitButton() {
+        guard !quitButton.pressed else { return }
+        guard !frozen, !opening, !trackingApp, let index, index < buttons.count,
+              let app = quitTargets[identities[index]], AppCatalog.canQuit(app),
+              buttons[index].frame.width >= 24 else { quitButton.hide(); return }
+        let button = buttons[index]
+        if quitButton.anchor !== button { quitButton.hide() }
+        // Let a new icon finish magnifying before exposing its quit target.
+        guard destination == nil || quitButton.anchor === button else { return }
+        let firstAppearance = quitButton.anchor !== button
+        if firstAppearance { addSubview(quitButton, positioned: .above, relativeTo: nil) }
+        quitButton.show(on: button, app: app)
+        // Never create a new Quit target directly underneath a stationary
+        // pointer. A switch or a folder expansion can move a new icon there.
+        if firstAppearance, let window, window.isVisible {
+            let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+            if quitButton.contains(point) { quitButton.hide() }
+        }
+    }
+
+    private func holdQuitTarget(at point: NSPoint) -> Bool {
+        guard !quitButton.isHidden, let button = quitButton.anchor else { return false }
+        let hit = quitButton.contains(point)
+        let icon = button.frame
+        // Keep the upper-left corner still while the cursor travels from
+        // the icon to the cross. Otherwise magnification moves it away.
+        let approaching = icon.contains(point) && point.x <= icon.midX + 2 && point.y >= icon.midY - 2
+        if hit || approaching {
+            ticker?.invalidate()
+            ticker = nil
+            destination = nil
+            quitButton.hot = hit
+            showName?(hit ? "Quit \(button.label)" : button.label, icon)
+            return true
+        }
+        if quitButton.hot {
+            quitButton.hot = false
+            showName?(button.label, icon)
+        }
+        return false
+    }
+
     func hover(at point: NSPoint?) {
-        guard !frozen, !resizing, !opening else { return }
+        guard !frozen, !resizing, !opening, !quitButton.pressed else { return }
         guard let point else {
+            cancelFolderHover()
+            quitButton.hide()
             guard pointer != nil || index != nil else { return }
             pointer = nil
             index = nil
@@ -458,7 +652,11 @@ final class ShelfView: NSView {
             animate(to: geometry(), duration: 0.13)
             return
         }
-        if let button = button(at: point) {
+        if holdQuitTarget(at: point) { return }
+        let hovered = button(at: point)
+        trackFolder(hovered)
+        if hovered !== quitButton.anchor { quitButton.hide() }
+        if let button = hovered {
             index = buttons.firstIndex(where: { $0 === button })
         } else {
             index = nil
@@ -493,6 +691,7 @@ final class ShelfView: NSView {
     }
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard bounds.contains(point) else { return nil }
+        if quitButton.contains(point) { return quitButton }
         return button(at: point) ?? self
     }
     override func updateTrackingAreas() {
@@ -518,6 +717,8 @@ final class ShelfView: NSView {
     override func mouseEntered(with event: NSEvent) { sample() }
     override func mouseExited(with event: NSEvent) { sample() }
     func freeze() {
+        cancelFolderHover()
+        quitButton.hide()
         frozen = true
         ticker?.invalidate()
         ticker = nil
@@ -528,7 +729,17 @@ final class ShelfView: NSView {
         if ticker == nil && destination != nil { settle() }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            cancelFolderHover()
+            quitButton.hide()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     func stop() {
+        cancelFolderHover()
+        quitButton.hide()
         pressedButton?.resetPress()
         pressedButton = nil
         guide.removeFromSuperview()
