@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>org.quietshelf.installer</string>
+    <key>CFBundleName</key><string>Install QuietShelf</string>
+    <key>CFBundleDisplayName</key><string>Install QuietShelf</string>
+    <key>CFBundleExecutable</key><string>InstallQuietShelf</string>
+    <key>CFBundleIconFile</key><string>QuietShelf.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSFileQuarantineEnabled</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

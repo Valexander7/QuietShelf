@@ -132,6 +132,14 @@ enum InterfaceTest {
         let original = apple?["persistent-apps"] as? NSArray
         let _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
+        let welcome = Controller.welcomeContent().view as! NSStackView
+        welcome.layoutSubtreeIfNeeded()
+        let labels = welcome.arrangedSubviews.compactMap { $0 as? NSTextField }
+        precondition(labels.count == 2 && labels[0].stringValue == "QuietShelf is ready")
+        precondition(labels[1].stringValue.contains("Use QuietShelf as My Dock"))
+        precondition(labels.allSatisfy { welcome.bounds.contains($0.frame) && $0.frame.height > 10 })
+        precondition(welcome.frame.width >= 244 && welcome.frame.width < 340)
+        try render(welcome, appearance: .aqua, name: "welcome")
         let defaults = EphemeralDefaults()
         // Fix the icon sizes and pinned list without changing the Mac's preferences.
         let tiles = ["com.apple.TextEdit", "com.apple.calculator"].map {

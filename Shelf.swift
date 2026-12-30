@@ -37,10 +37,24 @@ final class ActionButton: NSButton {
         if handle && frame.contains(point) { return self }
         return super.hitTest(point)
     }
-    override func menu(for event: NSEvent) -> NSMenu? { context?() ?? super.menu(for: event) }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        // AppKit can ask for a Control-click menu before dispatching mouseDown.
+        if event.modifierFlags.contains(.control), openTabs(event) { return nil }
+        return context?() ?? super.menu(for: event)
+    }
     @objc private func performAction() { invoke(self) }
 
+    private func openTabs(_ event: NSEvent) -> Bool {
+        guard let app = representedApp, let shelf = superview as? ShelfView else { return false }
+        return shelf.onBrowserMenu?(app, self, event) ?? false
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if !openTabs(event) { super.rightMouseDown(with: event) }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), openTabs(event) { return }
         let shelf = superview as? ShelfView
         if let shelf, let item = representedApp, item.id != AppCatalog.finderID,
            !event.modifierFlags.contains(.control) {
@@ -201,6 +215,7 @@ final class ShelfView: NSView {
     private(set) var folderOpen = false
     let folderButton: ActionButton
     var side: ShelfSide = .bottom { didSet { apply(current) } }
+    var onBrowserMenu: ((ShelfItem, ActionButton, NSEvent) -> Bool)?
     var enter: (() -> Void)?
     var leave: (() -> Void)?
     var resize: ((NSSize, CGFloat) -> Void)?

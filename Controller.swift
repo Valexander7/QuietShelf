@@ -21,6 +21,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let catalog: AppCatalog
     private let prefs: UserDefaults
     private var status: NSStatusItem?
+    private var welcome: NSPopover?
     private let mainMenu = NSMenu()
     private let sideKey = "QuietShelf.side"
     private let mode: DockMode
@@ -31,6 +32,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var keepOpen: Bool { prefs.bool(forKey: keepKey) }
     private(set) var edges: [EdgeShelf] = []
     private var menuDepth = 0
+    private var waitingForTabs = false
+    var tabSession: (String) -> TabSession? = TabSession.running
+    var presentTabs: (NSMenu, NSPoint, NSView) -> Void = { menu, point, view in
+        menu.popUp(positioning: nil, at: point, in: view)
+    }
     var testOpen: ((ShelfItem) -> Void)?
     var backgroundCheck: (() -> Void)?
 
@@ -54,6 +60,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.delegate = self
         status?.menu = mainMenu
         rebuild()
+        if CommandLine.arguments.contains("--welcome") {
+            DispatchQueue.main.async { [weak self] in self?.showWelcome() }
+        }
         if CommandLine.arguments.contains("--replace-dock"), !edges.isEmpty {
             if !mode.enable() { NSLog("Apple Dock change was not applied") }
         }
@@ -67,7 +76,45 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // A menu bar utility has no main window. Point out its menu once after
+    // installation, without an extra confirmation or a change to the Dock.
+    static func welcomeContent() -> NSViewController {
+        let title = NSTextField(labelWithString: "QuietShelf is ready")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let body = NSTextField(wrappingLabelWithString:
+            "Open this menu and choose “Use QuietShelf as My Dock” when you’re ready. The blue folder shows your other open apps.")
+        body.font = .systemFont(ofSize: 13)
+        body.preferredMaxLayoutWidth = 244
+        let stack = NSStackView(views: [title, body])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 15, left: 17, bottom: 15, right: 17)
+        body.widthAnchor.constraint(equalToConstant: 244).isActive = true
+        stack.widthAnchor.constraint(equalToConstant: 278).isActive = true
+        stack.setFrameSize(stack.fittingSize)
+        let content = NSViewController()
+        content.view = stack
+        return content
+    }
+
+    private func showWelcome() {
+        guard let button = status?.button, button.window != nil else { return }
+        let tip = NSPopover()
+        tip.behavior = .transient
+        tip.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        tip.contentViewController = Self.welcomeContent()
+        welcome = tip
+        tip.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            self?.welcome?.close()
+            self?.welcome = nil
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        welcome?.close()
+        welcome = nil
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         clearEdges()
@@ -110,6 +157,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return menu
         })
         view.side = side
+        view.onBrowserMenu = { [weak self] app, button, event in
+            self?.showTabs(app, from: button, event: event) ?? false
+        }
         view.onDrop = { [weak self] app, target in
             guard let self else { return }
             switch target {
@@ -156,14 +206,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func launch(_ app: ShelfItem) {
-        if let testOpen { testOpen(app); return }
+    private func dismissShelf() {
         for edge in edges where edge.expanded {
             if !keepOpen { edge.collapse() }
             else if let bar = edge.panel.contentView as? ShelfView, bar.folderOpen {
                 bar.setFolder(false, items: [])
             }
         }
+    }
+
+    private func launch(_ app: ShelfItem) {
+        if let testOpen { testOpen(app); return }
+        dismissShelf()
         catalog.open(app) { reason in
             let alert = NSAlert()
             alert.messageText = "Couldn’t open \(app.name)"
@@ -307,14 +361,102 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === mainMenu { fillStatusMenu(menu) }
     }
-    func menuWillOpen(_ menu: NSMenu) {
+    func menuWillOpen(_ menu: NSMenu) { beginMenu() }
+    func menuDidClose(_ menu: NSMenu) { endMenu() }
+
+    private func beginMenu() {
         menuDepth += 1
         for edge in edges { edge.trackingMenu = true; edge.cancel() }
     }
-    func menuDidClose(_ menu: NSMenu) {
+    private func endMenu() {
         menuDepth = max(0, menuDepth - 1)
         if menuDepth == 0 {
             for edge in edges { edge.trackingMenu = false; edge.scheduleCollapse() }
         }
+    }
+}
+
+extension Controller {
+    // Only a right-click (or Control-click) on a running browser reaches here.
+    // Keep the anchor visible while the browser replies or macOS asks for consent.
+    private func showTabs(_ app: ShelfItem, from button: ActionButton, event: NSEvent) -> Bool {
+        guard BrowserTabs.supported(app.id), let session = tabSession(app.id) else { return false }
+        guard !waitingForTabs else { return true }
+        waitingForTabs = true
+        beginMenu()
+        let point = button.convert(event.locationInWindow, from: nil)
+        Task { @MainActor [weak self, weak button] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try session.read() }
+            }.value
+            guard let self else { return }
+            self.waitingForTabs = false
+            defer { self.endMenu() }
+            guard let button, button.window != nil, let menu = button.context?() else { return }
+            self.addTabs(result, to: menu, session: session, name: app.name)
+            self.presentTabs(menu, point, button)
+        }
+        return true
+    }
+
+    private func addTabs(_ result: Result<[TabWindow], Error>, to menu: NSMenu,
+                         session: TabSession, name: String) {
+        var index = 0
+        func append(_ item: NSMenuItem) {
+            menu.insertItem(item, at: index)
+            index += 1
+        }
+        func note(_ text: String) {
+            let row = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            row.isEnabled = false
+            append(row)
+        }
+        switch result {
+        case .success(let windows):
+            if windows.isEmpty { note("No regular tabs open") }
+            for (number, window) in windows.enumerated() {
+                let count = window.tabs.count
+                let label = count == 1 ? "1 tab" : "\(count) tabs"
+                let heading = windows.count == 1 ? "Open Tabs (\(count))" : "Window \(number + 1) · \(label)"
+                append(.sectionHeader(title: heading))
+                for tab in window.tabs {
+                    let id = tab.id
+                    let choice = Choice(tab.label) { [weak self] in
+                        self?.switchTab(id, in: session, name: name)
+                    }
+                    choice.toolTip = tab.title
+                    choice.state = tab.active ? .on : .off
+                    append(choice)
+                }
+            }
+        case .failure(TabIssue.permission):
+            note("Tab access is off")
+            append(Choice("How to allow tabs…") { [weak self] in
+                self?.tabNotice("Allow access to \(name)",
+                    "Go to System Settings → Privacy & Security → Automation. Under QuietShelf, allow \(name), then right-click its icon again.")
+            })
+        case .failure:
+            note("Couldn’t load tabs. Right-click to retry.")
+        }
+        append(.separator())
+    }
+
+    private func switchTab(_ id: String, in session: TabSession, name: String) {
+        dismissShelf()
+        Task { @MainActor [weak self] in
+            do {
+                try await Task.detached(priority: .userInitiated) { try session.choose(id) }.value
+                session.activate()
+            } catch {
+                self?.tabNotice("Couldn’t switch tabs", "Right-click \(name) again to see the latest open tabs.")
+            }
+        }
+    }
+
+    private func tabNotice(_ title: String, _ body: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = body
+        alert.runModal()
     }
 }
